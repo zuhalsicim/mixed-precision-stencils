@@ -62,15 +62,36 @@ class GateResult:
 
     def summary_line(self) -> str:
         r = self.report
+        flux_text = _format_percent(r.relative_flux_loss)
         base = (
             f"{self.status}: dtype={r.dtype} "
             f"lost={r.lost_update_count}/{r.nonzero_update_count} "
             f"({r.lost_update_fraction:.4%}) "
-            f"rel_flux_loss={r.relative_flux_loss:.4%}"
+            f"rel_flux_loss={flux_text}"
         )
         if self.violations:
             return f"{base} [{'; '.join(self.violations)}]"
         return base
+
+
+def _format_percent(value: float) -> str:
+    if math.isinf(value):
+        return "inf" if value > 0 else "-inf"
+    return f"{value:.4%}"
+
+
+def _format_fixed(value: float) -> str:
+    if math.isinf(value):
+        return "inf" if value > 0 else "-inf"
+    return f"{value:.6f}"
+
+
+def _json_safe_float(value: float | None) -> float | str | None:
+    if value is None or math.isfinite(value):
+        return value
+    if math.isinf(value):
+        return "inf" if value > 0 else "-inf"
+    return "nan"
 
 
 def _validate_dtype(dtype: str) -> str:
@@ -223,6 +244,8 @@ def audit_lost_updates(
     net_flux_rounded = math.fsum(rounded_deltas)
     if abs(net_flux_exact) > 0.0:
         relative_flux_loss = abs(net_flux_rounded - net_flux_exact) / abs(net_flux_exact)
+    elif abs(net_flux_rounded) > 0.0:
+        relative_flux_loss = math.inf
     else:
         relative_flux_loss = 0.0
 
@@ -260,7 +283,7 @@ def evaluate_gate(
     if report.lost_update_fraction > max_lost_fraction:
         violations.append(f"lost_update_fraction {report.lost_update_fraction:.6f} > {max_lost_fraction:.6f}")
     if max_flux_loss is not None and report.relative_flux_loss > max_flux_loss:
-        violations.append(f"relative_flux_loss {report.relative_flux_loss:.6f} > {max_flux_loss:.6f}")
+        violations.append(f"relative_flux_loss {_format_fixed(report.relative_flux_loss)} > {max_flux_loss:.6f}")
 
     return GateResult(
         report=report,
@@ -313,7 +336,7 @@ def _write_github_output(result: GateResult) -> None:
         ("lost_update_count", str(r.lost_update_count)),
         ("nonzero_update_count", str(r.nonzero_update_count)),
         ("lost_update_fraction", f"{r.lost_update_fraction:.6f}"),
-        ("relative_flux_loss", f"{r.relative_flux_loss:.6f}"),
+        ("relative_flux_loss", _format_fixed(r.relative_flux_loss)),
         ("summary", _sanitize_github_value(result.summary_line())),
     ]
     with Path(output_path).open("a", encoding="utf-8", newline="\n") as fh:
@@ -336,7 +359,7 @@ def _write_github_step_summary(result: GateResult) -> None:
         f"| Dtype | `{r.dtype}` |",
         f"| Lost updates | `{r.lost_update_count} / {r.nonzero_update_count}` (`{r.lost_update_fraction:.4%}`) |",
         f"| Max lost fraction | `{result.max_lost_fraction:.4%}` |",
-        f"| Relative flux loss | `{r.relative_flux_loss:.4%}` |",
+        f"| Relative flux loss | `{_format_percent(r.relative_flux_loss)}` |",
         f"| Min `|du| / ulp(u)` | `{min_ratio}` |",
         "",
     ]
@@ -358,7 +381,7 @@ def _format_human_report(result: GateResult) -> str:
         f"  lost updates:          {r.lost_update_count} ({r.lost_update_fraction:.4%})",
         f"  net flux (exact):      {r.net_flux_exact:.6e}",
         f"  net flux (rounded):    {r.net_flux_rounded:.6e}",
-        f"  relative flux loss:    {r.relative_flux_loss:.4%}",
+        f"  relative flux loss:    {_format_percent(r.relative_flux_loss)}",
         f"  min |du| / ulp(u):     {min_ratio}",
         f"  max lost fraction:     {result.max_lost_fraction:.4%}",
     ]
@@ -461,6 +484,9 @@ def main(argv: list[str] | None = None) -> int:
         _write_github_step_summary(result)
 
     if args.json:
+        report_dict = asdict(result.report)
+        report_dict["relative_flux_loss"] = _json_safe_float(result.report.relative_flux_loss)
+        report_dict["min_abs_update_to_ulp_ratio"] = _json_safe_float(result.report.min_abs_update_to_ulp_ratio)
         payload: dict[str, Any] = {
             "status": result.status,
             "passed": result.passed,
@@ -468,7 +494,7 @@ def main(argv: list[str] | None = None) -> int:
             "max_flux_loss": result.max_flux_loss,
             "violations": list(result.violations),
             "summary": result.summary_line(),
-            **asdict(result.report),
+            **report_dict,
         }
         print(json.dumps(payload, indent=2, allow_nan=False))
     else:

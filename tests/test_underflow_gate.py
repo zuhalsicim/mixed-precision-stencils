@@ -143,11 +143,21 @@ def test_audit_lost_updates_passes_perturbation_storage_and_handles_edge_cases()
     assert empty_report.lost_update_fraction == 0.0
     assert empty_report.min_abs_update_to_ulp_ratio is None
 
-    # Exact zero net flux avoids division by zero.
+    # Exact zero net flux with zero rounded drift avoids division by zero.
     balanced = audit_lost_updates([288.0, 288.0], [1.0e-6, -1.0e-6], dtype="float32")
     assert balanced.lost_update_fraction == 1.0
     assert balanced.net_flux_exact == 0.0
+    assert balanced.net_flux_rounded == 0.0
     assert balanced.relative_flux_loss == 0.0
+
+    # Zero exact net flux with nonzero rounded drift reports infinite relative flux loss.
+    asymmetric = audit_lost_updates([16777216.0, 0.0], [1.0, -1.0], dtype="float32")
+    assert asymmetric.net_flux_exact == 0.0
+    assert asymmetric.net_flux_rounded == -1.0
+    assert math.isinf(asymmetric.relative_flux_loss)
+    gate = evaluate_gate(asymmetric, max_lost_fraction=1.0, max_flux_loss=0.01)
+    assert not gate.passed
+    assert any("relative_flux_loss" in item for item in gate.violations)
 
 
 def test_audit_lost_updates_accepts_multidimensional_numpy_arrays() -> None:
@@ -326,4 +336,59 @@ def test_cli_runs_pure_stdlib_without_numpy_or_scipy() -> None:
     assert proc.returncode == 0, proc.stderr
     data = json.loads(proc.stdout)
     assert data["dtype"] in SUPPORTED_DTYPES
+    assert data["lost_update_count"] > 0
+
+
+def test_cli_serializes_infinite_relative_flux_loss_in_json_and_warn_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    drift_file = tmp_path / "drift.json"
+    drift_file.write_text(
+        json.dumps({"dtype": "float32", "u": [16777216.0, 0.0, 0.0], "du": [1.0, -1.0, 5.0e-324]}),
+        encoding="utf-8",
+    )
+    gh_out = tmp_path / "github_output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(gh_out))
+
+    rc = main(
+        [
+            "--audit-json",
+            str(drift_file),
+            "--max-lost-fraction",
+            "1.0",
+            "--max-flux-loss",
+            "0.01",
+            "--warn-only",
+            "--json",
+            "--github-output",
+        ]
+    )
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["passed"] is False
+    assert payload["relative_flux_loss"] == "inf"
+    out_map = dict(line.split("=", 1) for line in gh_out.read_text(encoding="utf-8").splitlines())
+    assert out_map["relative_flux_loss"] == "inf"
+
+
+def test_isolated_script_execution_ignores_caller_cwd_shadowing(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    script_path = repo_root / "mpstencils" / "underflow_gate.py"
+    decoy_pkg = tmp_path / "mpstencils"
+    decoy_pkg.mkdir()
+    (decoy_pkg / "__init__.py").write_text("raise RuntimeError('shadowed')\n", encoding="utf-8")
+    (decoy_pkg / "underflow_gate.py").write_text("raise RuntimeError('shadowed')\n", encoding="utf-8")
+
+    proc = subprocess.run(
+        [sys.executable, "-I", str(script_path), "--demo", "--json"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(proc.stdout)
+    assert data["dtype"] == "float32"
     assert data["lost_update_count"] > 0

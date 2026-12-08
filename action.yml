@@ -108,4 +108,4 @@ runs:
 
         args+=(--github-output --github-step-summary)
 
-        PYTHONPATH="$MPS_ACTION_PATH${PYTHONPATH:+:$PYTHONPATH}" python3 -m mpstencils.underflow_gate "${args[@]}"
+        python3 -I "$MPS_ACTION_PATH/mpstencils/underflow_gate.py" "${args[@]}"

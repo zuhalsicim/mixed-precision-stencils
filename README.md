@@ -307,6 +307,7 @@ Run the built-in climate stencil step near `300 K` or audit a JSON file containi
 ```sh
 python -m mpstencils.underflow_gate --demo
 python -m mpstencils.underflow_gate --audit-json step.json --dtype float32 --max-lost-fraction 0.05 --max-flux-loss 0.01
+python -m pip install --no-deps -e .
 stencil-underflow-audit --audit-json step.json --json
 ```
 

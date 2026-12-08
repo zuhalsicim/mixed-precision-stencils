@@ -245,7 +245,11 @@ def evaluate_gate(
     max_flux_loss: float | None = None,
 ) -> GateResult:
     """Compare an audit report against threshold limits."""
-    if _is_bool_like(max_lost_fraction) or not math.isfinite(max_lost_fraction) or not (0.0 <= max_lost_fraction <= 1.0):
+    if (
+        _is_bool_like(max_lost_fraction)
+        or not math.isfinite(max_lost_fraction)
+        or not (0.0 <= max_lost_fraction <= 1.0)
+    ):
         raise ValueError(f"max_lost_fraction must be between 0.0 and 1.0, got {max_lost_fraction!r}")
     if max_flux_loss is not None and (
         _is_bool_like(max_flux_loss) or not math.isfinite(max_flux_loss) or max_flux_loss < 0.0
@@ -276,10 +280,7 @@ def demo_stencil_step() -> tuple[list[float], list[float]]:
     radiative_forcing_k = 2.0e-6
 
     u = [background_k + amplitude_k * math.sin(2.0 * math.pi * i / n) for i in range(n)]
-    du = [
-        diffusion_number * (u[(i + 1) % n] - 2.0 * u[i] + u[(i - 1) % n]) + radiative_forcing_k
-        for i in range(n)
-    ]
+    du = [diffusion_number * (u[(i + 1) % n] - 2.0 * u[i] + u[(i - 1) % n]) + radiative_forcing_k for i in range(n)]
     return u, du
 
 

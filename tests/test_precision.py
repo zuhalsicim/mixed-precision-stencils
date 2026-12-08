@@ -3,6 +3,8 @@
 
 """The float32 effects the study is about, reproduced on small cases, and the variants' mechanics."""
 
+import json
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -126,3 +128,21 @@ def test_variants_store_in_the_dtype_they_claim() -> None:
         stored = run.states[2] - (s["background"] if v.perturbation else 0)
         if v.storage == F32:
             np.testing.assert_array_equal(stored.astype(F32).astype(F64), stored)
+
+
+def test_decisions_matches_advection_on_288_results() -> None:
+    root = Path(__file__).resolve().parents[1]
+    advection = json.loads((root / "results" / "advection.json").read_text(encoding="utf-8"))
+    paired = advection["runs"]["on_288"]["paired_vs_f32"]["f32-state-f64-step"]
+    total = paired["smaller"] + paired["larger"] + paired["ties"]
+    assert total == advection["config"]["cases"]
+
+    decisions = (root / "DECISIONS.md").read_text(encoding="utf-8")
+    ratio_text = f"{paired['ratio']['median']:.2f}x"
+    counts_text = f"{paired['larger']} / {total}"
+    assert ratio_text in decisions
+    assert counts_text in decisions
+    assert "cause was not isolated" in decisions
+    assert "1.88x" not in decisions
+    assert "198 / 200" not in decisions
+    assert "dithering" not in decisions

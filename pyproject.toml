@@ -1,9 +1,15 @@
 [project]
 name = "mixed-precision-stencils"
-version = "1.0.1"
+version = "1.1.0"
 description = "Where single precision is safe in climate-model-type stencils, where it breaks, and which mixed-precision fix restores the double-precision answer."
 requires-python = ">=3.12"
 license = { text = "MIT" }
+
+[project.scripts]
+stencil-underflow-audit = "mpstencils.underflow_gate:main"
+
+[tool.setuptools.packages.find]
+include = ["mpstencils*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

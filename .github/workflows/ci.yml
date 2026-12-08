@@ -92,3 +92,111 @@ jobs:
       - run: pip install -r requirements-dev.txt -r requirements-gt4py.txt
       - name: gt4py kernel against NumPy, embedded and compiled (gtfn_cpu) backends
         run: pytest -q tests/test_portability.py
+
+  action-dogfood:
+    name: Action Dogfood
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create passing and failing underflow fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat <<'EOF' > "$RUNNER_TEMP/pass.json"
+          {
+            "dtype": "float32",
+            "u": [0.001, -0.002, 0.003, -0.004],
+            "du": [1.0e-5, -1.5e-5, 2.0e-5, -0.5e-5]
+          }
+          EOF
+          cat <<'EOF' > "$RUNNER_TEMP/fail.json"
+          {
+            "dtype": "float32",
+            "u": [288.0, 288.0, 288.0, 288.0],
+            "du": [1.0e-6, 1.0e-6, 1.0e-6, 1.0e-6]
+          }
+          EOF
+
+      - id: pass_case
+        name: Run action on passing fixture
+        uses: ./ # zizmor: ignore[self-repository]
+        with:
+          audit-json: ${{ runner.temp }}/pass.json
+          dtype: "float32"
+          max-lost-fraction: "0.05"
+          max-flux-loss: "0.01"
+
+      - name: Verify passing fixture outputs
+        shell: bash
+        env:
+          OUT_STATUS: ${{ steps.pass_case.outputs.status }}
+          OUT_PASSED: ${{ steps.pass_case.outputs.passed }}
+          OUT_DTYPE: ${{ steps.pass_case.outputs.dtype }}
+          OUT_LOST: ${{ steps.pass_case.outputs.lost_update_count }}
+          OUT_NONZERO: ${{ steps.pass_case.outputs.nonzero_update_count }}
+          OUT_FRACTION: ${{ steps.pass_case.outputs.lost_update_fraction }}
+        run: |
+          set -euo pipefail
+          test "$OUT_STATUS" = "pass"
+          test "$OUT_PASSED" = "true"
+          test "$OUT_DTYPE" = "float32"
+          test "$OUT_LOST" = "0"
+          test "$OUT_NONZERO" = "4"
+          test "$OUT_FRACTION" = "0.000000"
+
+      - id: fail_warn_case
+        name: Run action on failing float32 fixture in warn-only mode
+        uses: ./ # zizmor: ignore[self-repository]
+        with:
+          audit-json: ${{ runner.temp }}/fail.json
+          dtype: "float32"
+          fail-on-violation: "false"
+
+      - name: Verify failing fixture warn-only outputs
+        shell: bash
+        env:
+          OUT_STATUS: ${{ steps.fail_warn_case.outputs.status }}
+          OUT_PASSED: ${{ steps.fail_warn_case.outputs.passed }}
+          OUT_DTYPE: ${{ steps.fail_warn_case.outputs.dtype }}
+          OUT_LOST: ${{ steps.fail_warn_case.outputs.lost_update_count }}
+          OUT_FRACTION: ${{ steps.fail_warn_case.outputs.lost_update_fraction }}
+          OUT_FLUX: ${{ steps.fail_warn_case.outputs.relative_flux_loss }}
+        run: |
+          set -euo pipefail
+          test "$OUT_STATUS" = "fail"
+          test "$OUT_PASSED" = "false"
+          test "$OUT_DTYPE" = "float32"
+          test "$OUT_LOST" = "4"
+          test "$OUT_FRACTION" = "1.000000"
+          test "$OUT_FLUX" = "1.000000"
+
+      - id: fail_strict_case
+        name: Run action on failing fixture with fail-on-violation enabled
+        uses: ./ # zizmor: ignore[self-repository]
+        continue-on-error: true
+        with:
+          audit-json: ${{ runner.temp }}/fail.json
+          dtype: "float32"
+          fail-on-violation: "true"
+
+      - name: Verify strict failure outcome and exit code 1
+        shell: bash
+        env:
+          STRICT_OUTCOME: ${{ steps.fail_strict_case.outcome }}
+          STRICT_STATUS: ${{ steps.fail_strict_case.outputs.status }}
+          STRICT_PASSED: ${{ steps.fail_strict_case.outputs.passed }}
+        run: |
+          set -euo pipefail
+          test "$STRICT_OUTCOME" = "failure"
+          test "$STRICT_STATUS" = "fail"
+          test "$STRICT_PASSED" = "false"
+          set +e
+          PYTHONPATH="$PWD" python3 -m mpstencils.underflow_gate --audit-json "$RUNNER_TEMP/fail.json" --fail-on-violation
+          rc=$?
+          set -e
+          test "$rc" -eq 1

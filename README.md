@@ -281,6 +281,54 @@ Cartesian grid, not a measurement of ICON or any other model.
 - **Timings are CPU timings** on one laptop core; no GPU was available, and nothing here is a statement
   about GPU performance.
 
+## Float underflow audit gate
+
+`mpstencils/underflow_gate.py` checks a state array `u` and increment array `du` for silent lost updates under IEEE-754 ties-to-even rounding in `float32`, `float16`, or `bfloat16`. It uses only the Python standard library, so the CLI and GitHub Action run without installing NumPy or PyTorch.
+
+### Python API
+
+```python
+from mpstencils.underflow_gate import audit_lost_updates
+
+report = audit_lost_updates(
+    u=[288.0, 288.0, 288.0, 288.0],
+    du=[1.0e-6, 1.0e-6, 1.0e-6, 1.0e-6],
+    dtype="float32",
+)
+print(report.lost_update_fraction, report.relative_flux_loss)
+```
+
+`audit_lost_updates` accepts Python sequences and NumPy arrays and returns `total_count`, `nonzero_update_count`, `lost_update_count`, `lost_update_fraction`, `net_flux_exact`, `net_flux_rounded`, `relative_flux_loss`, and `min_abs_update_to_ulp_ratio`.
+
+### CLI
+
+Run the built-in climate stencil step near `300 K` or audit a JSON file containing `u`, `du`, and optional `dtype`:
+
+```sh
+python -m mpstencils.underflow_gate --demo
+python -m mpstencils.underflow_gate --audit-json step.json --dtype float32 --max-lost-fraction 0.05 --max-flux-loss 0.01
+stencil-underflow-audit --audit-json step.json --json
+```
+
+`--demo` exits with status `0` unless `--fail-on-violation` is passed. `--audit-json` exits with status `1` when a threshold fails unless `--warn-only` is passed.
+
+### GitHub Action
+
+Add the composite action to a workflow to block pull requests when reduced precision drops stencil or ODE updates:
+
+```yaml
+- name: Audit float32 update underflow
+  uses: zuhalsicim/mixed-precision-stencils@v1
+  with:
+    audit-json: artifacts/stencil-step.json
+    dtype: float32
+    max-lost-fraction: "0.05"
+    max-flux-loss: "0.01"
+    fail-on-violation: "true"
+```
+
+The action exposes `status`, `passed`, `dtype`, `lost_update_count`, `nonzero_update_count`, `lost_update_fraction`, `relative_flux_loss`, and `summary` as step outputs and appends a summary table to the workflow run summary.
+
 ## Run it
 
 Python 3.12, CPU only.
@@ -341,6 +389,7 @@ tests the kernel on the embedded and the compiled CPU backend.
 4. `mpstencils/verify.py` and `tests/`: how the schemes and the float32 effects are checked.
 5. `mpstencils/stats.py` and `mpstencils/run.py`: statistics and the order in which it all runs.
 6. `mpstencils/portability.py`: the same diffusion step in gt4py.
+7. `mpstencils/underflow_gate.py`: pure-stdlib lost-update detector, CLI, and GitHub Action entrypoint.
 
 ## Formal verification (Lean 4)
 

@@ -1,0 +1,111 @@
+name: "Float Underflow Audit Gate"
+author: "Zuhal Karadavut (ZuhalSicim)"
+description: "Detect silent float32, float16, and bfloat16 lost stencil and ODE updates in CI before precision stalls shipping models."
+branding:
+  icon: "alert-triangle"
+  color: "orange"
+
+inputs:
+  audit-json:
+    description: "Path to a JSON file containing u and du arrays (required when mode is json)."
+    required: false
+    default: ""
+  mode:
+    description: "Audit mode: json (reads audit-json) or demo (runs the built-in 300 K diffusion stencil step)."
+    required: false
+    default: "json"
+  dtype:
+    description: "Target format (float32, float16, or bfloat16). Set empty to use dtype from audit-json."
+    required: false
+    default: "float32"
+  max-lost-fraction:
+    description: "Maximum allowed fraction of nonzero updates that round away."
+    required: false
+    default: "0.05"
+  max-flux-loss:
+    description: "Optional maximum allowed relative net flux loss."
+    required: false
+    default: ""
+  fail-on-violation:
+    description: "Exit non-zero when any threshold fails (true or false)."
+    required: false
+    default: "true"
+
+outputs:
+  status:
+    description: "Gate status: pass or fail."
+    value: ${{ steps.audit.outputs.status }}
+  passed:
+    description: "Boolean string indicating whether all thresholds passed (true or false)."
+    value: ${{ steps.audit.outputs.passed }}
+  dtype:
+    description: "Floating-point format audited (float32, float16, or bfloat16)."
+    value: ${{ steps.audit.outputs.dtype }}
+  lost_update_count:
+    description: "Count of nonzero updates that left the rounded state unchanged."
+    value: ${{ steps.audit.outputs.lost_update_count }}
+  nonzero_update_count:
+    description: "Count of nonzero updates in du."
+    value: ${{ steps.audit.outputs.nonzero_update_count }}
+  lost_update_fraction:
+    description: "Fraction of nonzero updates lost to rounding."
+    value: ${{ steps.audit.outputs.lost_update_fraction }}
+  relative_flux_loss:
+    description: "Relative difference between rounded and exact net flux."
+    value: ${{ steps.audit.outputs.relative_flux_loss }}
+  summary:
+    description: "Single-line summary of the audit gate outcome."
+    value: ${{ steps.audit.outputs.summary }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: audit
+      name: Run Float Underflow Audit Gate
+      shell: bash
+      env:
+        MPS_ACTION_PATH: ${{ github.action_path }}
+        MPS_AUDIT_JSON: ${{ inputs.audit-json }}
+        MPS_MODE: ${{ inputs.mode }}
+        MPS_DTYPE: ${{ inputs.dtype }}
+        MPS_MAX_LOST_FRACTION: ${{ inputs.max-lost-fraction }}
+        MPS_MAX_FLUX_LOSS: ${{ inputs.max-flux-loss }}
+        MPS_FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+      run: |
+        set -euo pipefail
+        args=()
+        if [[ "$MPS_MODE" == "json" ]]; then
+          if [[ -z "$MPS_AUDIT_JSON" ]]; then
+            echo "Error: input 'audit-json' is required when mode is 'json'." >&2
+            exit 1
+          fi
+          args+=(--audit-json "$MPS_AUDIT_JSON")
+        elif [[ "$MPS_MODE" == "demo" ]]; then
+          args+=(--demo)
+        else
+          echo "Error: input 'mode' must be 'json' or 'demo', got '$MPS_MODE'." >&2
+          exit 1
+        fi
+
+        if [[ -n "$MPS_DTYPE" ]]; then
+          args+=(--dtype "$MPS_DTYPE")
+        fi
+
+        args+=(--max-lost-fraction "$MPS_MAX_LOST_FRACTION")
+
+        if [[ -n "$MPS_MAX_FLUX_LOSS" ]]; then
+          args+=(--max-flux-loss "$MPS_MAX_FLUX_LOSS")
+        fi
+
+        if [[ "$MPS_FAIL_ON_VIOLATION" == "true" ]]; then
+          args+=(--fail-on-violation)
+        elif [[ "$MPS_FAIL_ON_VIOLATION" == "false" ]]; then
+          args+=(--warn-only)
+        else
+          echo "Error: input 'fail-on-violation' must be 'true' or 'false', got '$MPS_FAIL_ON_VIOLATION'." >&2
+          exit 1
+        fi
+
+        args+=(--github-output --github-step-summary)
+
+        PYTHONPATH="$MPS_ACTION_PATH${PYTHONPATH:+:$PYTHONPATH}" python3 -m mpstencils.underflow_gate "${args[@]}"

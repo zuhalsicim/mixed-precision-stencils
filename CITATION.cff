@@ -2,6 +2,8 @@ cff-version: 1.2.0
 message: "If you use mixed-precision-stencils, please cite it as below."
 type: software
 title: "mixed-precision-stencils: reference-offset float32 accuracy in climate-style PDE stencils"
+version: "1.1.0"
+date-released: "2026-12-08"
 abstract: >-
   Measures silent float32 update loss (84.5 % of small tendency updates dropped around 288 K) in
   climate-style advection, diffusion and shallow-water stencils in NumPy and gt4py, restoring

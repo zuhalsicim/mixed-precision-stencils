@@ -1,6 +1,9 @@
 # mixed-precision-stencils
 
 <p align="left">
+  <a href="https://github.com/marketplace/actions/float-underflow-audit-gate">
+    <img src="https://img.shields.io/badge/GitHub%20Marketplace-Float%20Underflow%20Audit%20Gate-orange?logo=github" alt="GitHub Marketplace" />
+  </a>
   <a href="https://github.com/zuhalsicim/mixed-precision-stencils/actions/workflows/ci.yml">
     <img src="https://github.com/zuhalsicim/mixed-precision-stencils/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>

@@ -1,5 +1,21 @@
 # mixed-precision-stencils
 
+<!-- answer:begin -->
+Diffusing a 0.01 K perturbation on a 288 K background in float32 rounds away 84.5 % of updates and reaches 386 % error after 1000 steps; storing the perturbation T - 288 K in float32 brings that error down to 0.325 % of the scheme's own discretisation error.
+
+<p align="center">
+  <a href="https://zuhalsicimkaradavut.com/float32/">
+    <img src="https://zuhalsicimkaradavut.com/thumbs/mixed-precision-stencils.webp" alt="Mixed precision climate stencil rounding failure and perturbation storage fix" />
+  </a>
+</p>
+
+**Interactive browser demo:** [Float32 Underflow Microscope](https://zuhalsicimkaradavut.com/float32/) · **Project page & proof:** [zuhalsicimkaradavut.com/projects/mixed-precision-stencils](https://zuhalsicimkaradavut.com/projects/mixed-precision-stencils/) · **GPU follow-up:** [warp-mixed-precision](https://github.com/zuhalsicim/warp-mixed-precision) · **Author:** [Zuhal Karadavut](https://zuhalsicimkaradavut.com)
+
+```bash
+pip install -r requirements-dev.txt
+python -m mpstencils.run --config configs/smoke.json --results smoke-results --no-readme
+```
+
 <p align="left">
   <a href="https://github.com/marketplace/actions/float-underflow-audit-gate">
     <img src="https://img.shields.io/badge/GitHub%20Marketplace-Float%20Underflow%20Audit%20Gate-orange?logo=github" alt="GitHub Marketplace" />
@@ -13,35 +29,15 @@
   <a href="https://colab.research.google.com/github/zuhalsicim/mixed-precision-stencils/blob/main/notebooks/quickstart.ipynb">
     <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open in Colab" />
   </a>
-  <a href="https://github.com/zuhalsicim/warp-mixed-precision">
-    <img src="https://img.shields.io/badge/GPU_Follow_Up-NVIDIA_Warp-brightgreen" alt="GPU Follow Up" />
-  </a>
-  <a href="https://zuhalsicimkaradavut.com/projects/mixed-precision-stencils/">
-    <img src="https://img.shields.io/badge/Project-Proof_Page-blue" alt="Project Page" />
-  </a>
 </p>
 
-<p align="center">
-  <a href="https://zuhalsicimkaradavut.com/projects/mixed-precision-stencils/">
-    <img src="https://zuhalsicimkaradavut.com/thumbs/mixed-precision-stencils.webp" alt="Mixed precision climate stencil rounding failure and perturbation storage fix" />
-  </a>
-</p>
+Doing the step in float64 and storing the result in float32 does not help: it still lost 84.7 % of the updates. A tracer without a background is safe in float32. Every number in this file is recounted against [`results/`](results/) in [CI](https://github.com/zuhalsicim/mixed-precision-stencils/actions/workflows/ci.yml), which also checks the one gt4py kernel against NumPy.
 
-**Project page & proof:** [zuhalsicimkaradavut.com/projects/mixed-precision-stencils](https://zuhalsicimkaradavut.com/projects/mixed-precision-stencils/) · **GPU follow-up:** [warp-mixed-precision](https://github.com/zuhalsicim/warp-mixed-precision) · **Author:** [Zuhal Karadavut (Zuhal Sicim · @zuhalsicim)](https://zuhalsicimkaradavut.com)
-
-<!-- answer:begin -->
-Where is float32 safe in a climate-model-style stencil, and what fixes it where it breaks? It breaks where a
-small increment is added to a large stored value. Diffusing 0.01 K on 288 K, 84.5 % of the float32 updates
-were rounded away entirely, and after 1000 steps the error was 386 % of the perturbation. Storing T - 288 K
-in float32 brings the error down to 0.325 % of the scheme's own discretisation error. Doing the step in
-float64 and storing the result in float32 does not help: it still lost 84.7 % of the updates. A tracer
-without a background is safe in float32. Every number in this file is recounted against
-[`results/`](results/) in [CI](https://github.com/zuhalsicim/mixed-precision-stencils/actions/workflows/ci.yml),
-which also checks the one gt4py kernel against NumPy.
-
-To reproduce: `python -m mpstencils.run --config configs/full.json` reruns all three cases and rewrites the
-tables (CPU only; with 8 worker processes on a laptop: diffusion 51.8 s, advection 407 s, shallow water 245 s).
+To reproduce the full tables: `python -m mpstencils.run --config configs/full.json` reruns all three cases and rewrites the tables (CPU only; with 8 worker processes on a laptop: diffusion 51.8 s, advection 407 s, shallow water 245 s).
 <!-- answer:end -->
+
+<details>
+<summary>Kurz auf Deutsch</summary>
 
 **Kurz auf Deutsch.** Wo ist einfache Genauigkeit (float32) in einer Schablone, wie sie in Klimamodellen
 vorkommt, unbedenklich, wo bricht sie, und welche Mixed-Precision-Variante stellt das float64-Ergebnis
@@ -50,6 +46,8 @@ auf 288 K, Schwerewellen im Flachwassermodell. Gemessen wird gegen die exakte L�
 Schemas (pro Fourier-Mode berechnet), über viele zufällige Anfangsbedingungen, mit Bootstrap-Intervallen
 und gepaarten Tests. Ein Kernel ist zusätzlich in gt4py geschrieben und gegen NumPy geprüft. Alle Zahlen
 unten erzeugt `scripts/make_tables.py` aus den Dateien in `results/`. Läuft auf der CPU.
+
+</details>
 
 ---
 

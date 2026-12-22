@@ -110,9 +110,10 @@ def headline(results: Path) -> list[str]:
         f"The same bump on {hot_bg} K: rounding error {num(h32['error_vs_exact_scheme']['median'])}, mass drift "
         f"{pct(h32['mass_drift']['median'])} of the bump's mass; the perturbation form brings both back to the "
         "tracer's level.",
-        f"- **Gravity waves on {g(w['config']['depth_m'])} m depth (case 3): float32 changes the energy more than "
-        f"the scheme does.** Rounding moves the energy by {num(ws['f32']['median'])} times the scheme's own RK4 "
-        f"damping; float64 state with float32 tendencies {num(ws['f64-state-f32-tend']['median'])}, Kahan "
+        f"- **Gravity waves on {g(w['config']['depth_m'])} m depth (case 3): float32 changes the energy about "
+        f"as much as the scheme does.** Rounding moves the energy by a median {ci(ws['f32'])} times the scheme's own "
+        "RK4 damping (95 % interval in brackets); float64 state with float32 tendencies "
+        f"{num(ws['f64-state-f32-tend']['median'])}, Kahan "
         f"{num(ws['f32-kahan']['median'])}, the perturbation form {num(ws['f32-perturbation']['median'])}.",
         "- **Float64 arithmetic inside the step does not rescue a float32 state.** The loss happens where the "
         "increment is added to the stored value. Computing the step in float64 and rounding the sum to float32 "

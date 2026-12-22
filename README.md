@@ -62,7 +62,7 @@ unten erzeugt `scripts/make_tables.py` aus den Dateien in `results/`. Läuft auf
 
 | Approach | Measures rounding vs exact discrete Fourier symbol | Separates storage underflow from tendency precision | Catches shallow-water energy drift beyond RK4 damping | Runs stdlib CI gate without NumPy |
 | :--- | :--- | :--- | :--- | :--- |
-| Naive all-`float32` casting | No | Loses `84.5 %` of small updates on `288 K` | No (energy drift exceeds scheme damping) | No |
+| Naive all-`float32` casting | No | Loses `84.5 %` of small updates on `288 K` | No (energy drift is about as large as scheme damping) | No |
 | `float64` step stored into `float32` state | No | Still loses `84.7 %` at the final storage cast | No | No |
 | Comparing `float32` against a `float64` run with `pytest.approx` | Conflates `float64` roundoff with discretisation error | Requires brittle manual tolerances per variable | Rarely checks semi-discrete energy budgets | `pytest` required |
 | **`mixed-precision-stencils`** | **Yes (`P(dt L(k))^n` exact discrete reference)** | **Yes (six storage/compute variants + `f32-perturbation`)** | **Yes (paired bootstrap & exact sign tests)** | **Yes (`mpstencils.underflow_gate`)** |
@@ -151,7 +151,7 @@ the tables and the files disagree.
 
 - **Diffusion of 0.01 K on 288 K (case 2): float32 breaks.** Float32 numbers near 288 K are 3.05e-05 K apart; 84.5 % of the float32 updates were rounded away entirely. After 1000 steps all-float32 holds 4.60 times the perturbation the exact scheme holds; its error is 386 % of the perturbation. Storing T - 288 K in float32 brings the error to 1.48e-06 of the perturbation, 0.325 % of the scheme's own discretisation error.
 - **A tracer without a background (case 1): float32 is safe.** After 10 domain crossings its rounding error is 5.59e-07 of the bump height, 2.82e-05 times the discretisation error. The same bump on 288 K: rounding error 3.36e-04, mass drift 0.174 % of the bump's mass; the perturbation form brings both back to the tracer's level.
-- **Gravity waves on 1000 m depth (case 3): float32 changes the energy more than the scheme does.** Rounding moves the energy by 1.29 times the scheme's own RK4 damping; float64 state with float32 tendencies 0.161, Kahan 0.238, the perturbation form 0.00736.
+- **Gravity waves on 1000 m depth (case 3): float32 changes the energy about as much as the scheme does.** Rounding moves the energy by a median 1.29 [0.773, 2.01] times the scheme's own RK4 damping (95 % interval in brackets); float64 state with float32 tendencies 0.161, Kahan 0.238, the perturbation form 0.00736.
 - **Float64 arithmetic inside the step does not rescue a float32 state.** The loss happens where the increment is added to the stored value. Computing the step in float64 and rounding the sum to float32 lost 84.7 % of the updates in case 2 (all-float32: 84.5 %), and for the bump on 288 K its error was 3.06 times that of all-float32 (larger in 100 of 100 cases, p < 0.001).
 
 ### 0. The float64 schemes, verified
@@ -261,7 +261,7 @@ increment is added to a large stored value. A field without a large background, 
 kept its float32 rounding error far below the scheme's own discretisation error for the whole run. A
 small signal riding on a large background, a temperature anomaly on 288 K or a wave on 1000 m of depth,
 was damaged by float32 storage: the diffusion stalled, the advected bump's mass drifted, the shallow-water
-energy changed by more than the time scheme's own damping. Doing the arithmetic of the step in float64
+energy changed by about as much as the time scheme's own damping. Doing the arithmetic of the step in float64
 did not help while the result was still stored in float32. Storing the deviation from a constant
 reference state restored the float64 answer by the criterion above in every case measured; keeping a
 float64 state with float32 tendencies, or a Kahan compensation array, reduced the damage, in some

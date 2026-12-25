@@ -51,7 +51,7 @@ unten erzeugt `scripts/make_tables.py` aus den Dateien in `results/`. Läuft auf
 
 ---
 
-## Where teams use this
+## What it is for
 
 - **Weather and climate dynamical-core GPU porting:** Check each prognostic variable (`288 K` temperature, `1000 m` fluid depth, zero-background tracers) before casting state storage to `float32`, identifying where shifted perturbation storage `T - T_0` restores `float64` accuracy without `float64` memory bandwidth.
 - **CFD and ocean finite-volume tendency accumulation:** Separate spatial stencil arithmetic from the state update `q + dq`, showing why `float64` tendency evaluation still stalls when rounded back into an unshifted `float32` state array.

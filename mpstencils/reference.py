@@ -35,7 +35,7 @@ def amplification(op: Operator, method: str, dt: float, shape: tuple[int, ...]) 
     """P(dt L(k)) for one step of `method`, shape (cases, ny, nx, fields, fields)."""
     z = dt * symbol(op, shape)
     eye = np.broadcast_to(np.eye(shape[0]), z.shape)
-    out = np.zeros_like(z)
+    out: np.ndarray = np.zeros_like(z)
     term = np.array(eye, dtype=complex)
     for m, c in enumerate(POLYNOMIAL[method]):
         if m:

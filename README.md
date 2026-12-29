@@ -38,6 +38,8 @@ python -m mpstencils.run --config configs/smoke.json --results smoke-results --n
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache_2.0-1B6B73.svg" alt="License: Apache-2.0" />
   </a>
+  <a href="https://codecov.io/gh/zuhalsicim/mixed-precision-stencils"><img src="https://codecov.io/gh/zuhalsicim/mixed-precision-stencils/graph/badge.svg" alt="Codecov"></a>
+  <a href="https://codespaces.new/zuhalsicim/mixed-precision-stencils"><img src="https://img.shields.io/badge/Open_in-GitHub_Codespaces-black?logo=github" alt="Open in GitHub Codespaces"></a>
 </p>
 
 Doing the step in float64 and storing the result in float32 does not help: it still lost 84.7 % of the updates. A tracer without a background is safe in float32. Every number in this file is recounted against [`results/`](results/) in [CI](https://github.com/zuhalsicim/mixed-precision-stencils/actions/workflows/ci.yml), which also checks the one gt4py kernel against NumPy.

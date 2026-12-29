@@ -73,6 +73,15 @@ jobs:
       - name: Coverage table in the run summary
         if: ${{ !cancelled() }}
         run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: Export XML coverage
+        if: ${{ !cancelled() }}
+        run: coverage xml -o coverage.xml
+      - name: Upload coverage report to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          files: coverage.xml
+          fail_ci_if_error: false
       - name: README tables match the committed result files
         run: python scripts/make_tables.py --check
       - name: Every number in the README is found in the result files or the config
